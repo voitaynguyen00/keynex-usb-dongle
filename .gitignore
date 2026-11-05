@@ -1,0 +1,44 @@
+# Build outputs
+build/
+build_app/
+build_debug/
+build_tests_crypto/
+build_tests_storage/
+cmake-build-debug/
+.cache/
+.idea/
+compile_commands.json
+
+# NCS / Zephyr SDK — managed by west, not committed
+zephyr/
+nrf/
+nrfxlib/
+bootloader/
+modules/
+tools/
+test/
+.west/
+
+# Python
+*.pyc
+__pycache__/
+
+# Local CMake presets (machine-specific paths)
+CMakeUserPresets.json
+
+# direnv (machine-specific account/env pinning)
+.envrc
+
+# Docs (personal use)
+docs/
+
+# Attestation/provisioning secrets — never commit (see lib/provision_fido_attestation.py)
+keys/
+
+# Release DFU packages (distributed out-of-band)
+keynex-v*.zip
+
+*.egg-info/
+manager/build/
+manager/dist/
+.pytest_cache/

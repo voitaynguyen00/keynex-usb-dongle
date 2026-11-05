@@ -1,0 +1,39 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "local-dongle",
+      "displayName": "KeyNex \u2014 nRF52840 Dongle (local)",
+      "inherits": "nrf52840dongle",
+      "environment": {
+        "ZEPHYR_BASE": "/path/to/ncs-workspace/zephyr",
+        "ZEPHYR_SDK_INSTALL_DIR": "/path/to/zephyr-sdk-0.17.0",
+        "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
+      },
+      "cacheVariables": {
+        "ZEPHYR_SDK_INSTALL_DIR": "/path/to/zephyr-sdk-0.17.0"
+      }
+    },
+    {
+      "name": "local-dongle-debug",
+      "displayName": "KeyNex \u2014 nRF52840 Dongle (developer, KEY_NEX_DEV=ON)",
+      "inherits": "local-dongle",
+      "binaryDir": "${sourceDir}/build_debug",
+      "cacheVariables": {
+        "KEY_NEX_DEV": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "local-dongle",
+      "displayName": "KeyNex \u2014 nRF52840 Dongle (local)",
+      "configurePreset": "local-dongle"
+    },
+    {
+      "name": "local-dongle-debug",
+      "displayName": "KeyNex \u2014 nRF52840 Dongle (developer, KEY_NEX_DEV=ON)",
+      "configurePreset": "local-dongle-debug"
+    }
+  ]
+}

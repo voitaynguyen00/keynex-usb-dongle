@@ -1,0 +1,29 @@
+mainmenu "KeyNex FIDO2 Security Key"
+
+source "Kconfig.zephyr"
+
+config KEYNEX_TRACE
+	bool "Enable KeyNex verbose trace logging"
+	default n
+	help
+	  Enable per-packet and per-operation trace lines compiled via LOG_DBG.
+	  Zero overhead when disabled — compiles to ((void)0).
+
+config KEYNEX_VERSION_MAJOR
+	int "KeyNex firmware major version"
+	default 1
+
+config KEYNEX_VERSION_MINOR
+	int "KeyNex firmware minor version"
+	default 1
+
+config KEYNEX_VERSION_PATCH
+	int "KeyNex firmware patch version"
+	default 0
+
+config KEYNEX_HMAC_SECRET
+	bool "Enable HMAC-secret CTAP2 extension"
+	default y
+	help
+	  Enables the hmac-secret / prf CTAP2 extension. Requires that
+	  transport key derivation (Task 6) is applied to crypto_backend.c.

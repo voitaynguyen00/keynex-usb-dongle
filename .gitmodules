@@ -1,0 +1,7 @@
+[submodule "lib/ctap2-test-tool"]
+	path = lib/ctap2-test-tool
+	url = https://github.com/google/CTAP2-test-tool
+[submodule "lib/canokey-core"]
+	path = lib/canokey-core
+	url = https://github.com/canokeys/canokey-core.git
+	branch = dev

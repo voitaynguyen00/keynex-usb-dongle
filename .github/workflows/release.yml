@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+env:
+  ZEPHYR_SDK_VERSION: "0.17.4"
+  NCS_VERSION: "v3.3.0"
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set SDK path
+        run: echo "ZEPHYR_SDK_DIR=$HOME/zephyr-sdk-${{ env.ZEPHYR_SDK_VERSION }}" >> $GITHUB_ENV
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            cmake ninja-build gperf ccache python3-pip \
+            xz-utils file
+          pip3 install --quiet west nrfutil
+
+      - name: Cache NCS modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            zephyr
+            nrf
+            nrfxlib
+            bootloader
+            modules
+            tools
+            .west
+          key: ncs-${{ env.NCS_VERSION }}-${{ hashFiles('CMakePresets.json') }}
+          restore-keys: ncs-${{ env.NCS_VERSION }}-
+
+      - name: Fetch NCS dependencies
+        run: |
+          if [ ! -d "zephyr" ]; then
+            west init -m https://github.com/nrfconnect/sdk-nrf --mr ${{ env.NCS_VERSION }} .
+            west update --narrow --fetch-opt=--depth=1
+          fi
+
+      - name: Install Python requirements
+        run: pip3 install --quiet -r zephyr/scripts/requirements-base.txt
+
+      - name: Cache Zephyr SDK
+        uses: actions/cache@v4
+        id: sdk-cache
+        with:
+          path: ${{ env.ZEPHYR_SDK_DIR }}
+          key: zephyr-sdk-${{ env.ZEPHYR_SDK_VERSION }}-arm
+
+      - name: Install Zephyr SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          BASE_URL="https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${{ env.ZEPHYR_SDK_VERSION }}"
+          wget -q "${BASE_URL}/zephyr-sdk-${{ env.ZEPHYR_SDK_VERSION }}_linux-x86_64_minimal.tar.xz"
+          tar -xf "zephyr-sdk-${{ env.ZEPHYR_SDK_VERSION }}_linux-x86_64_minimal.tar.xz" -C $HOME
+          ${{ env.ZEPHYR_SDK_DIR }}/setup.sh -t arm-zephyr-eabi -h -c
+
+      - name: Register Zephyr SDK
+        if: steps.sdk-cache.outputs.cache-hit == 'true'
+        run: ${{ env.ZEPHYR_SDK_DIR }}/setup.sh -t arm-zephyr-eabi -h -c
+
+      - name: Build firmware
+        env:
+          ZEPHYR_SDK_INSTALL_DIR: ${{ env.ZEPHYR_SDK_DIR }}
+        run: |
+          cmake --preset nrf52840dongle
+          cmake --build --preset nrf52840dongle
+
+      - name: Extract version from tag
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          echo "FW_VERSION_STR=${VER}" >> $GITHUB_ENV
+
+      - name: Generate DFU package
+        run: |
+          nrfutil pkg generate \
+            --hw-version 52 \
+            --sd-req 0x00 \
+            --application build/zephyr/zephyr.hex \
+            --application-version 1 \
+            keynex-v${{ env.FW_VERSION_STR }}.zip
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "KeyNex ${{ github.ref_name }}"
+          body: |
+            ## KeyNex ${{ github.ref_name }}
+
+            ### Flash instructions
+            1. Enter DFU: hold button while plugging in — LED turns purple
+            2. Flash: `nrfutil dfu usb-serial -pkg keynex-v${{ env.FW_VERSION_STR }}.zip -p /dev/tty.usbmodem*`
+
+            ### Migration note
+            Credentials using the hmac-secret / PRF extension enrolled on firmware prior to v1.1.0 must be re-enrolled. The transport key derivation was corrected in this release (distinct SHA-256 sub-keys per sentinel). Credentials enrolled after flashing v1.1.0 are unaffected.
+          files: |
+            keynex-v${{ env.FW_VERSION_STR }}.zip
+            build/zephyr/zephyr.hex
+          draft: false
+          prerelease: false

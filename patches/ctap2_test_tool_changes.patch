@@ -1,0 +1,20 @@
+diff --git a/BUILD.hidapi b/BUILD.hidapi
+index a37f30e..23a6f7e 100644
+--- a/BUILD.hidapi
++++ b/BUILD.hidapi
+@@ -43,11 +43,11 @@ filegroup(
+     ],
+ )
+ 
+-objc_library(
++cc_library(
+     name = "hidapi-osx-frameworks",
+-    sdk_frameworks = [
+-        "IOKit",
+-        "CoreFoundation",
++    linkopts = [
++        "-framework IOKit",
++        "-framework CoreFoundation",
+     ],
+ )
+ 

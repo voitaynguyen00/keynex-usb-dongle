@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KeyNex Manager — User Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: #1a1a1a; font-size: 10.5pt; line-height: 1.5; margin: 0;
+  }
+  h1, h2, h3 { font-weight: 700; line-height: 1.2; color: #10243e; }
+  h1 { font-size: 26pt; margin: 0 0 4pt; }
+  h2 {
+    font-size: 15pt; margin: 22pt 0 8pt; padding-bottom: 4pt;
+    border-bottom: 2px solid #2563a8; break-after: avoid;
+  }
+  h3 { font-size: 11.5pt; margin: 14pt 0 4pt; color: #1c3a5e; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin: 0 0 3pt; }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt;
+    background: #eef2f7; padding: 1px 4px; border-radius: 3px; color: #0b3a67;
+  }
+  pre {
+    background: #0f2540; color: #e6eefb; padding: 9pt 11pt; border-radius: 5px;
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.7pt;
+    line-height: 1.45; overflow-x: auto; margin: 0 0 9pt; white-space: pre-wrap;
+  }
+  pre code { background: none; color: inherit; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 10pt; font-size: 9.3pt; }
+  th, td { text-align: left; padding: 5pt 7pt; border: 1px solid #cdd7e2; vertical-align: top; }
+  th { background: #eaf1f9; color: #10243e; font-weight: 600; }
+  tr:nth-child(even) td { background: #f6f9fc; }
+  .lead { font-size: 11pt; color: #44546a; margin: 2pt 0 4pt; }
+  .meta { color: #6b7a8d; font-size: 9pt; margin-bottom: 10pt; }
+  .rule { height: 3px; background: #2563a8; border: 0; margin: 6pt 0 14pt; }
+  .callout {
+    border-left: 4px solid #d9a300; background: #fff8e6; padding: 7pt 11pt;
+    border-radius: 0 4px 4px 0; margin: 0 0 10pt; font-size: 9.6pt;
+  }
+  .callout.warn { border-left-color: #c0392b; background: #fdecea; }
+  .callout.note { border-left-color: #2563a8; background: #eef4fb; }
+  .callout b { color: #10243e; }
+  .tag {
+    display: inline-block; font-size: 8pt; font-weight: 700; letter-spacing: .3px;
+    padding: 1px 6px; border-radius: 3px; background: #2563a8; color: #fff;
+    vertical-align: middle;
+  }
+  .tag.dev { background: #7a3ea8; }
+  .step { break-inside: avoid; }
+  section { break-inside: auto; }
+  .toc a { color: #1c3a5e; text-decoration: none; }
+  .toc td:first-child { width: 26px; color: #6b7a8d; }
+  footer { margin-top: 18pt; padding-top: 8pt; border-top: 1px solid #cdd7e2;
+           color: #6b7a8d; font-size: 8.5pt; }
+  .pb { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>KeyNex Manager</h1>
+<p class="lead">Desktop tool for managing the KeyNex FIDO2 / PIV hardware security key.</p>
+<p class="meta">User Guide · Manager v0.2.0 · Firmware v2.0.3 · macOS &amp; Windows</p>
+<hr class="rule">
+
+<p>KeyNex Manager is a cross-platform desktop application for viewing device
+information and configuring the FIDO2 (WebAuthn) and PIV smart-card features of
+a KeyNex security key. It talks to the key over USB — CTAP-HID for FIDO2 and a
+CCID smart-card channel for PIV and administration.</p>
+
+<table class="toc">
+  <tr><td>1</td><td><a href="#req">Requirements &amp; installation</a></td></tr>
+  <tr><td>2</td><td><a href="#launch">Launching the app</a></td></tr>
+  <tr><td>3</td><td><a href="#overview">The Overview tab</a></td></tr>
+  <tr><td>4</td><td><a href="#fido2">The FIDO2 tab</a></td></tr>
+  <tr><td>5</td><td><a href="#piv">The PIV tab</a></td></tr>
+  <tr><td>6</td><td><a href="#dev">Developer mode</a></td></tr>
+  <tr><td>7</td><td><a href="#transport">How it connects (macOS vs Windows)</a></td></tr>
+  <tr><td>8</td><td><a href="#trouble">Troubleshooting</a></td></tr>
+</table>
+
+<section id="req">
+<h2>1 · Requirements &amp; installation</h2>
+<ul>
+  <li>A KeyNex security key (USB VID:PID <code>1209:5070</code>).</li>
+  <li>Python 3.10 or newer, on macOS or Windows (Linux also works).</li>
+</ul>
+<p>Install from the project's <code>manager/</code> folder into a virtual environment:</p>
+<pre><code>python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e "manager[dev]"</code></pre>
+<p>This installs the dependencies (PySide6, python-fido2, pyscard, pyusb,
+cryptography) and creates the <code>keynex-manager</code> command inside the
+virtual environment.</p>
+<div class="callout note"><b>Note.</b> There is no standalone installer yet.
+The app runs from the virtual environment. Packaged macOS <code>.app</code> and
+Windows <code>.exe</code> builds are produced by the project's PyInstaller step
+when needed.</div>
+</section>
+
+<section id="launch">
+<h2>2 · Launching the app</h2>
+<p>With the virtual environment active, run:</p>
+<pre><code>keynex-manager</code></pre>
+<p>Or without activating it, using the full path to the environment:</p>
+<pre><code>.venv/bin/keynex-manager            # macOS / Linux
+.venv\Scripts\keynex-manager.exe    # Windows</code></pre>
+<p>The window opens with <b>Overview</b>, <b>FIDO2</b>, and <b>PIV</b> tabs. The
+status bar at the bottom shows <i>“KeyNex connected”</i> or <i>“Plug in your
+KeyNex.”</i> The app checks for the key every 1–2 seconds, so plugging in or
+removing it updates the view automatically.</p>
+</section>
+
+<section id="overview">
+<h2>3 · The Overview tab</h2>
+<p>Read-only device information. No PIN required. Press <b>Refresh</b> to re-read.</p>
+<table>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td>Product</td><td>Device name and USB VID:PID (<code>1209:5070</code>).</td></tr>
+  <tr><td>Firmware version</td><td>The KeyNex firmware version, e.g. <code>v2.0.2</code>. Shows <code>(not reported)</code> on firmware that does not expose it.</td></tr>
+  <tr><td>Serial number</td><td>The device serial. <code>00000000</code> means no serial has been provisioned (see Troubleshooting).</td></tr>
+  <tr><td>Memory usage</td><td>Used / total storage in KB (the wear-levelled flash filesystem holding credentials and certificates).</td></tr>
+  <tr><td>Enabled applets</td><td>Which features are active: FIDO2, PIV, OpenPGP, Pass.</td></tr>
+</table>
+</section>
+
+<section id="fido2" class="pb">
+<h2>4 · The FIDO2 tab</h2>
+<p>Manages passkeys / WebAuthn credentials over the CTAP-HID interface. The top
+of the tab shows the CTAP versions and the device AAGUID.</p>
+
+<h3>PIN management</h3>
+<ul>
+  <li><b>Set PIN</b> — available on a key with no PIN yet. Choose a PIN to protect credential operations.</li>
+  <li><b>Change PIN</b> — replace the current PIN. The tab shows how many attempts remain.</li>
+</ul>
+
+<h3>Passkeys (resident credentials)</h3>
+<ol class="step">
+  <li>Click <b>Load passkeys…</b> and enter your FIDO2 PIN.</li>
+  <li>The table lists each stored credential by website (relying party) and user.</li>
+  <li>Select a row and click <b>Delete selected…</b> to remove it. You must type <code>delete</code> to confirm and re-enter the PIN.</li>
+</ol>
+<div class="callout warn"><b>Deleting a passkey is permanent.</b> The website
+will no longer accept that key — make sure you have another sign-in method for
+that account first.</div>
+
+<h3>Reset FIDO2</h3>
+<p>Erases <b>all</b> passkeys and the FIDO2 PIN. Because the security spec only
+allows a reset shortly after power-up, the app walks you through it:</p>
+<ol class="step">
+  <li>Unplug the key, then plug it back in.</li>
+  <li>Type <code>RESET</code> to confirm.</li>
+  <li>Touch the key's button when the LED blinks.</li>
+</ol>
+
+<div class="callout note"><b>Windows note.</b> Windows only lets programs with
+Administrator rights talk to FIDO devices. If the FIDO2 tab shows a banner
+about this, close the app and re-launch it as Administrator. The PIV tab is not
+affected.</div>
+</section>
+
+<section id="piv">
+<h2>5 · The PIV tab</h2>
+<p>Manages the PIV smart-card application: PINs, keys, and certificates in the
+four standard slots. Factory defaults are <code>PIN 123456</code>,
+<code>PUK 12345678</code>, and the default management key.</p>
+
+<h3>PIN / PUK</h3>
+<ul>
+  <li><b>Change PIN</b> / <b>Change PUK</b> — update either code (6–8 characters).</li>
+  <li><b>Unblock PIN</b> — if the PIN is blocked after too many wrong attempts, use the PUK to set a new PIN.</li>
+</ul>
+<p>The remaining PIN attempts are shown at the top; when it reads
+<b>PIN BLOCKED</b>, unblock it with the PUK.</p>
+
+<h3>Certificate slots</h3>
+<p>The table lists the four PIV slots with any installed certificate's subject,
+expiry, and algorithm:</p>
+<table>
+  <tr><th>Slot</th><th>Typical use</th></tr>
+  <tr><td>9A — Authentication</td><td>Login / smart-card sign-in, SSH.</td></tr>
+  <tr><td>9C — Digital Signature</td><td>Document / e-mail (S/MIME) signing.</td></tr>
+  <tr><td>9D — Key Management</td><td>Encryption / decryption.</td></tr>
+  <tr><td>9E — Card Authentication</td><td>Physical-access style authentication.</td></tr>
+</table>
+
+<h3>Working with a slot</h3>
+<ul>
+  <li><b>Export PEM…</b> — save the selected slot's certificate to a file.</li>
+  <li><b>Generate key + cert…</b> — create a new key on the device (ECC P-256 or P-384), then either a self-signed certificate or a CSR to send to a CA. Requires the management key and PIV PIN. The private key never leaves the device.</li>
+  <li><b>Import certificate…</b> — load a certificate (PEM or DER) into the selected slot. Requires the management key.</li>
+  <li><b>Reset PIV</b> — wipe all PIV keys and certificates and restore the default PIN, PUK, and management key. Type <code>RESET</code> to confirm.</li>
+</ul>
+<div class="callout note"><b>Management key.</b> Provisioning actions ask for
+the management key in hex; leave it blank to use the factory default.</div>
+</section>
+
+<section id="dev" class="pb">
+<h2>6 · Developer mode <span class="tag dev">ADVANCED</span></h2>
+<p>Enable <b>View → Developer mode</b> to reveal a <b>Developer</b> tab with
+provisioning and recovery tools. These are aimed at builders and testers, not
+everyday users. Every action on this tab asks for the <b>admin PIN</b>
+(default <code>123456</code>) and, for destructive operations, a typed
+confirmation.</p>
+
+<h3>Attestation certificate manager</h3>
+<p>Installs a <b>development</b> FIDO2 attestation identity (used for
+conformance and testing). Production keys use per-batch certificates from the
+real KeyNex CA.</p>
+<ul>
+  <li><b>Generate / load identity</b> — create or reuse the local development identity.</li>
+  <li><b>Install to device…</b> — write the attestation key and certificate to the key (admin PIN, type <code>install</code>).</li>
+  <li><b>Read cert from device…</b> — read back the installed certificate; touch the key's button when prompted.</li>
+</ul>
+
+<h3>Change admin PIN</h3>
+<p><b>Change admin PIN…</b> updates the admin PIN that gates every action on
+this tab. Enter the current PIN, then the new one (6–64 characters) twice.
+There is no PUK: if you forget the admin PIN, the only recovery is erasing the
+device (see Troubleshooting).</p>
+
+<h3>Danger zone</h3>
+<ul>
+  <li><b>Reset all applets…</b> — erases all data in every applet: FIDO2
+  passkeys, PIV keys and certificates, OATH accounts, and OpenPGP keys. Each
+  applet's PIN returns to its default; your <i>admin</i> PIN and
+  device settings are kept. Requires the admin PIN and typing
+  <code>RESET</code>. No button touches — works reliably on macOS and
+  Windows/Linux.</li>
+  <li><b>Write serial number…</b> — set the device serial (8 hex digits). This
+  is effectively a one-time action, so choose the value carefully.</li>
+</ul>
+<div class="callout warn"><b>Reset all applets cannot be undone.</b> It removes
+every credential and certificate on the key. Only use it when you intend to
+start the device fresh.</div>
+</section>
+
+<section id="transport">
+<h2>7 · How it connects (macOS vs Windows)</h2>
+<p>KeyNex Manager picks the right connection method for your platform
+automatically — you do not configure anything.</p>
+<table>
+  <tr><th>Platform</th><th>FIDO2</th><th>PIV / admin (smart card)</th></tr>
+  <tr><td>macOS</td><td>Direct USB-HID</td><td>Direct USB (raw CCID) — works with no driver setup.</td></tr>
+  <tr><td>Windows</td><td>USB-HID <i>(needs Administrator)</i></td><td>Built-in smart-card service (PC/SC).</td></tr>
+  <tr><td>Linux</td><td>Direct USB-HID</td><td>PC/SC where available, otherwise direct USB.</td></tr>
+</table>
+</section>
+
+<section id="trouble">
+<h2>8 · Troubleshooting</h2>
+
+<h3>Serial number shows 00000000</h3>
+<p>This is normal for a self-built or freshly-flashed key — it means no serial
+has ever been written, not that reading failed. Provision one with
+<b>Developer mode → Write serial number</b> (it is essentially write-once).</p>
+
+<h3>Firmware version shows “(not reported)”</h3>
+<p>The installed firmware does not expose its version over the admin channel.
+Re-flash with a build that reports it, and the Overview tab will show, for
+example, <code>v2.0.2</code>.</p>
+
+<h3>FIDO2 tab is blocked on Windows</h3>
+<p>Windows requires Administrator rights for FIDO device access. Re-launch
+KeyNex Manager as Administrator.</p>
+
+<h3>“Plug in your KeyNex” with the key connected</h3>
+<ul>
+  <li>Try a different USB port and re-seat the key.</li>
+  <li>On Windows, make sure the Smart Card service is running.</li>
+  <li>Close any other application that may be holding the device (browser WebAuthn prompts, another smart-card tool).</li>
+</ul>
+
+<h3>A wrong-PIN error appears</h3>
+<p>The message shows how many attempts remain. For PIV, if the PIN becomes
+blocked, use <b>Unblock PIN</b> with the PUK. For FIDO2, a blocked PIN requires
+a FIDO2 reset (which erases passkeys).</p>
+
+<h3>The admin PIN is blocked</h3>
+<p>The admin PIN has no PUK. If it becomes blocked, recovery means erasing the
+device's storage so the firmware recreates the PIN at its default
+(<code>123456</code>). With a J-Link this is a full chip erase followed by a
+reflash; on a device that boots normally, re-flashing after a storage erase
+restores the defaults. All credentials and certificates are lost in the
+process.</p>
+
+<h3>“PIN not set” when changing the FIDO2 PIN</h3>
+<p>The key has no FIDO2 PIN yet — use <b>Set PIN</b>, not Change PIN. If the
+button looks wrong after resetting an applet elsewhere, switch away and back to
+the tab (it re-reads the device on focus) or replug the key.</p>
+
+<div class="callout"><b>Safety reminder.</b> Reset and delete actions are
+permanent. Before removing passkeys or resetting the key, make sure you have
+another way to sign in to any account that relies on it.</div>
+</section>
+
+<footer>
+KeyNex Manager User Guide · Generated for firmware v2.0.x · Overview shows
+Product, Firmware version, Serial number, Memory usage, and Enabled applets.
+</footer>
+
+</body>
+</html>

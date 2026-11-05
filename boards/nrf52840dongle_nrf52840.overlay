@@ -1,0 +1,86 @@
+/*
+ * KeyNex nrf52840dongle overlay.
+ *
+ * Stock fstab-stock.dtsi flash map:
+ *   boot_partition    @ 0x00000000  64 KB  (mcuboot)
+ *   slot0_partition   @ 0x00010000 408 KB  (image-0)  ends @ 0x00075FFF
+ *   slot1_partition   @ 0x00076000 408 KB  (image-1)  ends @ 0x000DBFFF  [unused — no OTA]
+ *   storage_partition @ 0x000dc000  16 KB  (storage)
+ *   Nordic nRF5 bootloader  @ 0x000e0000 112 KB
+ *
+ * KeyNex does not use OTA (slot1 is unused).  We repurpose the slot1 region
+ * for storage.
+ *
+ * v2 (canokey-core): storage is littlefs, 128 KB = 32 × 4 KB blocks, holding
+ * FIDO2 resident credentials plus PIV/OATH data objects and certificates.
+ * v1 NVS data at this same base makes the first littlefs mount fail, which
+ * triggers the intentional wipe-and-format path in src/port/ck_fs.c.
+ *
+ * Zephyr 4.x / NCS v3.1.0 node-override syntax: re-open the existing label
+ * instead of redeclaring it (avoids duplicate-label build errors).
+ *
+ * New layout:
+ *   boot_partition    @ 0x00000000  64 KB
+ *   slot0_partition   @ 0x00010000 408 KB  (unchanged)
+ *   storage_partition @ 0x00076000 128 KB  ← littlefs (v1: 36 KB NVS)
+ *   [region 0x00096000..0x000DBFFF left as unallocated — safe, no OTA]
+ *   Nordic nRF5 bootloader @ 0x000e0000 112 KB  (unchanged)
+ */
+
+/* Disable the board's CDC ACM UART node — it would cause a competing USB
+ * device (VID 0x2FE3) to enumerate before our FIDO2 HID device (VID 0x1209). */
+&board_cdc_acm_uart {
+    status = "disabled";
+};
+
+/* HID device must be a child of zephyr_udc0 so usbd_register_all_classes()
+ * finds and registers it with the USB device controller. */
+&zephyr_udc0 {
+    hid_dev_0: hid_dev_0 {
+        compatible = "zephyr,hid-device";
+        label = "KeyNex FIDO2";
+        protocol-code = "none";
+        in-report-size = <64>;
+        in-polling-period-us = <1000>;
+        out-report-size = <64>;
+        out-polling-period-us = <1000>;
+    };
+};
+
+/* Recreate the storage partition at its new address instead of just
+ * overriding reg — keeps the DT unit address (partition@76000) consistent
+ * with the reg value and silences the dtc mismatch warning. */
+/delete-node/ &storage_partition;
+
+&flash0 {
+    partitions {
+        storage_partition: partition@76000 {
+            label = "storage";
+            reg = <0x00076000 0x00020000>;  /* 128 KB — 32 × 4 KB littlefs blocks */
+        };
+    };
+};
+
+/ {
+    chosen {
+        zephyr,console = &uart0;
+    };
+
+    /*
+     * KeyNex LED aliases — the upstream board DTS (nrf52840dongle_nrf52840.dts)
+     * names each LED after its physical position (led0_green, led1_red,
+     * led1_blue).  Add logical colour aliases so led.c can reference them as
+     * led0_red / led0_green / led0_blue regardless of which physical LED each
+     * colour is wired to.
+     *
+     * Physical mapping on PCA10059:
+     *   led0-red   → led1_red  (gpio0 pin 8,  P0.08)
+     *   led0-green → led0_green (gpio0 pin 6,  P0.06)
+     *   led0-blue  → led1_blue (gpio0 pin 12, P0.12)
+     */
+    aliases {
+        led0-red   = &led1_red;
+        led0-green = &led0_green;
+        led0-blue  = &led1_blue;
+    };
+};

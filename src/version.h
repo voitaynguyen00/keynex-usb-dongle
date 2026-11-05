@@ -1,0 +1,8 @@
+#pragma once
+
+#include <zephyr/sys/util.h>
+
+#define KEYNEX_VERSION_STRING \
+    "v" STRINGIFY(CONFIG_KEYNEX_VERSION_MAJOR) \
+    "." STRINGIFY(CONFIG_KEYNEX_VERSION_MINOR) \
+    "." STRINGIFY(CONFIG_KEYNEX_VERSION_PATCH)

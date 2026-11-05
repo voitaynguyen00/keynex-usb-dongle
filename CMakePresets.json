@@ -1,0 +1,38 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "zephyr-cross",
+      "hidden": true,
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/cmake/clion-zephyr-toolchain.cmake",
+      "environment": {
+        "ZEPHYR_BASE": "${sourceDir}/zephyr",
+        "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
+      },
+      "cacheVariables": {
+        "ZEPHYR_BASE": "${sourceDir}/zephyr",
+        "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr",
+        "ZEPHYR_MODULES": "${sourceDir}/nrf;${sourceDir}/modules/lib/hostap;${sourceDir}/bootloader/mcuboot;${sourceDir}/modules/crypto/mbedtls;${sourceDir}/modules/crypto/oberon-psa-crypto;${sourceDir}/modules/tee/tf-m/trusted-firmware-m;${sourceDir}/modules/tee/tf-m/psa-arch-tests;${sourceDir}/modules/lib/cjson;${sourceDir}/modules/lib/azure-sdk-for-c;${sourceDir}/modules/hal/cirrus-logic;${sourceDir}/modules/lib/openthread;${sourceDir}/modules/lib/memfault-firmware-sdk;${sourceDir}/modules/benchmark/coremark;${sourceDir}/modules/lib/canopennode;${sourceDir}/modules/lib/chre;${sourceDir}/modules/lib/nanopb;${sourceDir}/modules/tee/tf-m/tf-m-tests;${sourceDir}/modules/hal/cmsis;${sourceDir}/modules/lib/cmsis-dsp;${sourceDir}/modules/lib/cmsis-nn;${sourceDir}/modules/hal/cmsis_6;${sourceDir}/modules/fs/fatfs;${sourceDir}/modules/hal/nordic;${sourceDir}/modules/hal/st;${sourceDir}/modules/hal/tdk;${sourceDir}/modules/hal/wurthelektronik;${sourceDir}/modules/lib/liblc3;${sourceDir}/modules/lib/libsbc;${sourceDir}/modules/hal/libmetal;${sourceDir}/modules/fs/littlefs;${sourceDir}/modules/lib/loramac-node;${sourceDir}/modules/lib/gui/lvgl;${sourceDir}/modules/debug/mipi-sys-t;${sourceDir}/modules/lib/nrf_wifi;${sourceDir}/modules/lib/open-amp;${sourceDir}/modules/debug/percepio;${sourceDir}/modules/lib/picolibc;${sourceDir}/modules/debug/segger;${sourceDir}/modules/lib/uoscore-uedhoc;${sourceDir}/modules/lib/zcbor;${sourceDir}/nrfxlib;${sourceDir}/modules/bsim_hw_models/nrf_hw_models;${sourceDir}/modules/lib/matter"
+      }
+    },
+    {
+      "name": "nrf52840dongle",
+      "displayName": "KeyNex — nRF52840 Dongle",
+      "description": "Firmware for nRF52840 Dongle (PCA10059). Set ZEPHYR_SDK_INSTALL_DIR if SDK not at /opt/zephyr-sdk-0.17.0.",
+      "inherits": "zephyr-cross",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "BOARD": "nrf52840dongle/nrf52840"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "nrf52840dongle",
+      "displayName": "KeyNex — nRF52840 Dongle",
+      "configurePreset": "nrf52840dongle"
+    }
+  ]
+}

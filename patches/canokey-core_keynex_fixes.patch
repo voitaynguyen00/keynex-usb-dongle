@@ -1,0 +1,282 @@
+diff --git a/applets/ctap/ctap-internal.h b/applets/ctap/ctap-internal.h
+index c80ebe7..638d10a 100644
+--- a/applets/ctap/ctap-internal.h
++++ b/applets/ctap/ctap-internal.h
+@@ -9,7 +9,7 @@
+ #include <ecc.h>
+ #include <sha.h>
+ 
+-#define FIRMWARE_VERSION 201
++#define FIRMWARE_VERSION 202
+ #define CTAP_MAX_MSG_SIZE MAX_CTAP_BUFSIZE
+ 
+ // Filesystem Meta
+diff --git a/applets/ctap/ctap-parser.c b/applets/ctap/ctap-parser.c
+index 52bf701..e8dfdd8 100644
+--- a/applets/ctap/ctap-parser.c
++++ b/applets/ctap/ctap-parser.c
+@@ -110,6 +110,52 @@ static CborError ctap_cbor_copy_text(CborValue *val, char *buf, size_t *len) {
+   return cbor_value_copy_text_string(val, buf, len, val);
+ }
+ 
++// KeyNex: like ctap_cbor_copy_text, but when the source string is longer than
++// the buffer, truncate at a UTF-8 character boundary instead of failing.
++// CTAP2.1 lets authenticators truncate user name/displayName values (the
++// platform may send arbitrarily long ones), and the kept prefix must remain
++// valid UTF-8 or later encoding of the stored value produces invalid CBOR.
++static CborError ctap_cbor_copy_text_truncate(CborValue *val, char *buf, size_t *len) {
++  size_t total;
++  CborError err = cbor_value_get_string_length(val, &total);
++  if (err != CborNoError) return err;
++  if (total <= *len) return ctap_cbor_copy_text(val, buf, len);
++
++  const size_t cap = *len;
++  size_t copied = 0;
++  err = cbor_value_begin_string_iteration(val);
++  if (err != CborNoError) return err;
++  while (1) {
++    const char *chunk;
++    size_t chunk_len;
++    err = cbor_value_get_text_string_chunk(val, &chunk, &chunk_len, val);
++    if (err == CborErrorNoMoreStringChunks) break;
++    if (err != CborNoError) return err;
++    const size_t n = chunk_len < cap - copied ? chunk_len : cap - copied;
++    memcpy(buf + copied, chunk, n);
++    copied += n;
++  }
++  err = cbor_value_finish_string_iteration(val);
++  if (err != CborNoError) return err;
++
++  // Drop a trailing incomplete multi-byte sequence: count the continuation
++  // bytes at the end, then check they complete their lead byte.
++  size_t cont = 0;
++  while (cont < copied && cont < 3 && ((uint8_t)buf[copied - 1 - cont] & 0xC0) == 0x80) cont++;
++  if (copied > cont) {
++    const uint8_t lead = (uint8_t)buf[copied - 1 - cont];
++    const size_t seq_len = (lead & 0x80) == 0x00 ? 1
++                         : (lead & 0xE0) == 0xC0 ? 2
++                         : (lead & 0xF0) == 0xE0 ? 3
++                         : (lead & 0xF8) == 0xF0 ? 4 : 0;
++    if (seq_len != cont + 1) copied -= cont + 1;
++  } else {
++    copied = 0;
++  }
++  *len = copied;
++  return CborNoError;
++}
++
+ static CborError ctap_cbor_copy_bytes(CborValue *val, uint8_t *buf, size_t *len) {
+   return cbor_value_copy_byte_string(val, buf, len, val);
+ }
+@@ -332,14 +378,14 @@ uint8_t parse_user(user_entity *user, CborValue *val) {
+     } else if (key == CTAP_TEXT_KEY_DISPLAY_NAME) {
+       if (cbor_value_get_type(&map) != CborTextStringType) return CTAP2_ERR_CBOR_UNEXPECTED_TYPE;
+       len = DISPLAY_NAME_LIMIT - 1;
+-      ret = ctap_cbor_copy_text(&map, (char *)user->display_name, &len);
++      ret = ctap_cbor_copy_text_truncate(&map, (char *)user->display_name, &len);
+       CHECK_CBOR_RET(ret);
+       user->display_name[len] = 0;
+       DBG_MSG("displayName: %s\n", user->display_name);
+     } else if (key == CTAP_TEXT_KEY_NAME) {
+       if (cbor_value_get_type(&map) != CborTextStringType) return CTAP2_ERR_CBOR_UNEXPECTED_TYPE;
+       len = USER_NAME_LIMIT - 1;
+-      ret = ctap_cbor_copy_text(&map, (char *)user->name, &len);
++      ret = ctap_cbor_copy_text_truncate(&map, (char *)user->name, &len);
+       CHECK_CBOR_RET(ret);
+       user->name[len] = 0;
+       DBG_MSG("name: %s\n", user->name);
+@@ -402,8 +448,12 @@ static uint8_t parse_pub_key_cred_param(CborValue *val, int32_t *alg_type) {
+ 
+   if (!found_type || !found_alg) return CTAP2_ERR_MISSING_PARAMETER;
+ 
+-  // required by FIDO Conformance Tool
+-  if (!is_public_key) return CTAP2_ERR_UNSUPPORTED_ALGORITHM;
++  // KeyNex: per CTAP2.1 §6.1.2 step 3, an entry whose type is not
++  // "public-key" is skipped, not rejected — a list with one bad and one good
++  // entry must still succeed. Signal "skip" with an alg value that matches no
++  // supported algorithm; if every entry is skipped the caller still returns
++  // CTAP2_ERR_UNSUPPORTED_ALGORITHM (required by the FIDO Conformance Tool).
++  if (!is_public_key) *alg_type = INT32_MAX;
+   return 0;
+ }
+ 
+@@ -1361,7 +1411,10 @@ static uint8_t parse_client_pin_impl(CborParser *parser, CTAP_client_pin *cp, co
+   CHECK_CBOR_RET(ret);
+   if ((cp->parsed_params & CP_REQUIRED_MASK) != CP_REQUIRED_MASK) return CTAP2_ERR_MISSING_PARAMETER;
+ 
+-  if (cp->sub_command == CP_CMD_GET_KEY_AGREEMENT && (cp->parsed_params & PARAM_PIN_UV_AUTH_PROTOCOL) == 0)
++  // KeyNex: pinUvAuthProtocol is also required for getPinRetries (CTAP 2.0
++  // §5.5.3; platforms always send it and the CTAP2 test tool enforces it).
++  if ((cp->sub_command == CP_CMD_GET_KEY_AGREEMENT || cp->sub_command == CP_CMD_GET_PIN_RETRIES) &&
++      (cp->parsed_params & PARAM_PIN_UV_AUTH_PROTOCOL) == 0)
+     return CTAP2_ERR_MISSING_PARAMETER;
+ 
+   if (cp->sub_command == CP_CMD_SET_PIN &&
+diff --git a/applets/ctap/ctap.c b/applets/ctap/ctap.c
+index a78ffbe..0aeb7e0 100644
+--- a/applets/ctap/ctap.c
++++ b/applets/ctap/ctap.c
+@@ -81,8 +81,10 @@ static int ctap_large_response_read_at(void *ctx, uint32_t offset, uint8_t *buf,
+     send_keepalive_during_processing(current_cmd_src == CTAP_SRC_HID ? WAIT_ENTRY_CTAPHID : WAIT_ENTRY_CCID);          \
+   } while (0)
+ 
+-static const uint8_t aaguid[] = {0x24, 0x4e, 0xb2, 0x9e, 0xe0, 0x90, 0x4e, 0x49,
+-                                 0x81, 0xfe, 0x1f, 0x20, 0xf8, 0xd3, 0xb8, 0xf4};
++/* KeyNex: device AAGUID 0076631b-d4a0-427f-5773-0ec71c9e0279 (matches
++ * docs/keynex-metadata-statement.json); upstream value is CanoKey's. */
++static const uint8_t aaguid[] = {0x00, 0x76, 0x63, 0x1b, 0xd4, 0xa0, 0x42, 0x7f,
++                                 0x57, 0x73, 0x0e, 0xc7, 0x1c, 0x9e, 0x02, 0x79};
+ 
+ typedef struct {
+   uint8_t last_subcommand;
+@@ -1867,6 +1869,13 @@ static uint8_t ctap_make_credential(CborEncoder *encoder, uint8_t *params, size_
+     DBG_MSG("Missing required pin_uv_auth_protocol\n");
+     return CTAP2_ERR_MISSING_PARAMETER;
+   }
++  // KeyNex: a (non-zero-length) pinUvAuthParam sent while the authenticator
++  // has no user-verification method configured cannot possibly verify —
++  // return CTAP2_ERR_PIN_NOT_SET instead of silently ignoring it.
++  if ((mc.parsed_params & PARAM_PIN_UV_AUTH_PARAM) && !has_pin()) {
++    DBG_MSG("pinUvAuthParam present but no PIN set\n");
++    return CTAP2_ERR_PIN_NOT_SET;
++  }
+   // 3. Validate pubKeyCredParams with the following steps
+   //    > This has been processed when parsing.
+ 
+@@ -1922,7 +1931,14 @@ static uint8_t ctap_make_credential(CborEncoder *encoder, uint8_t *params, size_
+ 
+   // 8. [N/A] Else (the makeCredUvNotRqd option ID is present with the value false or is absent)
+ 
+-  // 9. [N/A] If the enterpriseAttestation parameter is present
++  // 9. If the enterpriseAttestation parameter is present:
++  //    KeyNex: this authenticator is not enterprise attestation capable, so
++  //    per CTAP2.1 §6.1.2 step 9 the request must fail with
++  //    CTAP1_ERR_INVALID_PARAMETER (verified by FIDO conformance F-2/F-3).
++  if (mc.parsed_params & PARAM_ENTERPRISE_ATTESTATION) {
++    DBG_MSG("enterpriseAttestation not supported\n");
++    return CTAP1_ERR_INVALID_PARAMETER;
++  }
+ 
+   // 10. If the following statements are all true
+   //     a) "rk" and "uv" [ALWAYS TRUE] options are both set to false or omitted.
+@@ -2098,6 +2114,13 @@ static uint8_t ctap_get_assertion(CborEncoder *encoder, uint8_t *params, size_t
+     DBG_MSG("Missing required pin_uv_auth_protocol\n");
+     return CTAP2_ERR_MISSING_PARAMETER;
+   }
++  // KeyNex: mirror of the makeCredential rule — a (non-zero-length)
++  // pinUvAuthParam without any user-verification method configured cannot
++  // verify; reject with CTAP2_ERR_PIN_NOT_SET instead of ignoring it.
++  if ((ga_state.parsed_params & PARAM_PIN_UV_AUTH_PARAM) && !has_pin()) {
++    DBG_MSG("pinUvAuthParam present but no PIN set\n");
++    return CTAP2_ERR_PIN_NOT_SET;
++  }
+ 
+   // 3. Create a new authenticatorGetAssertion response structure and initialize both its "uv" bit and "up" bit as
+   // false.
+@@ -2336,7 +2359,10 @@ step7:
+   }
+ 
+   // 13. Sign the client_data_hash along with authData with the selected credential.
+-  bool has_user = dc.credential_id.nonce[CREDENTIAL_NONCE_DC_POS];
++  // KeyNex: omit the user entity entirely when the stored user id is empty —
++  // returning a user with a zero-length id has known interoperability issues
++  // (flagged by the CTAP2 test tool's get_assertion_empty_user_id check).
++  bool has_user = dc.credential_id.nonce[CREDENTIAL_NONCE_DC_POS] && dc.user.id_size > 0;
+   bool has_multiple_credentials =
+       ga_state.allow_list_size == 0 && ga_state.credential_counter == 0 && ga_state.number_of_credentials > 1;
+   uint8_t map_items = 3;
+@@ -2551,8 +2577,7 @@ static uint8_t __attribute__((noinline)) ctap_client_pin(CborEncoder *encoder, c
+   CborEncoder map, key_map;
+   uint8_t iv[16], buf[PIN_ENC_SIZE_P2 + PIN_HASH_SIZE_P2], i, pin_code_points;
+   memzero(iv, sizeof(iv));
+-  uint8_t *ptr;
+-  int err, retries, cose_key_size;
++  int err, retries;
+   switch (cp.sub_command) {
+   case CP_CMD_GET_PIN_RETRIES:
+     DBG_MSG("Subcommand Get Pin Retries\n");
+@@ -2566,24 +2591,46 @@ static uint8_t __attribute__((noinline)) ctap_client_pin(CborEncoder *encoder, c
+     CHECK_CBOR_RET(ret);
+     break;
+ 
+-  case CP_CMD_GET_KEY_AGREEMENT:
++  case CP_CMD_GET_KEY_AGREEMENT: {
+     DBG_MSG("Subcommand Get Key Agreement\n");
++    // KeyNex: the upstream in-place COSE hack (writing the pubkey through a
++    // raw encoder pointer, `key_map.data.ptr - 1`) produced a garbage response
++    // on the nRF52840/Zephyr toolchain. Encode the COSE key with ordinary
++    // nested CBOR calls instead (same primitives getInfo uses successfully).
++    uint8_t ka_pub[64];
++    cp_get_public_key(ka_pub);
+     ret = cbor_encoder_create_map(encoder, &map, 1);
+     CHECK_CBOR_RET(ret);
+     ret = cbor_encode_int(&map, CP_RESP_KEY_AGREEMENT);
+     CHECK_CBOR_RET(ret);
+-    // to save RAM, generate an empty key first, then fill it manually
+-    ret = cbor_encoder_create_map(&map, &key_map, 0);
++    ret = cbor_encoder_create_map(&map, &key_map, 5);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_LABEL_KTY);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_KTY_EC2);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_LABEL_ALG);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_ALG_ECDH_ES_HKDF_256);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_LABEL_CRV);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_CRV_P256);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_LABEL_X);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_byte_string(&key_map, ka_pub, 32);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_int(&key_map, COSE_KEY_LABEL_Y);
++    CHECK_CBOR_RET(ret);
++    ret = cbor_encode_byte_string(&key_map, ka_pub + 32, 32);
+     CHECK_CBOR_RET(ret);
+-    ptr = key_map.data.ptr - 1;
+-    cp_get_public_key(ptr);
+-    cose_key_size = build_cose_key(ptr, COSE_KEY_KTY_EC2, COSE_ALG_ECDH_ES_HKDF_256, COSE_KEY_CRV_P256, true);
+-    key_map.data.ptr = ptr + cose_key_size;
+     ret = cbor_encoder_close_container(&map, &key_map);
+     CHECK_CBOR_RET(ret);
+     ret = cbor_encoder_close_container(encoder, &map);
+     CHECK_CBOR_RET(ret);
+     break;
++  }
+ 
+   case CP_CMD_SET_PIN:
+     DBG_MSG("Subcommand Set Pin\n");
+diff --git a/interfaces/USB/class/ctaphid/ctaphid.c b/interfaces/USB/class/ctaphid/ctaphid.c
+index e4acc6f..fbcfe86 100644
+--- a/interfaces/USB/class/ctaphid/ctaphid.c
++++ b/interfaces/USB/class/ctaphid/ctaphid.c
+@@ -648,7 +648,10 @@ static void CTAPHID_Execute_Init(void) {
+   resp->versionMajor = 1;                      // Major version number
+   resp->versionMinor = 0;                      // Minor version number
+   resp->versionBuild = 0;                      // Build version number
+-  resp->capFlags = CAPABILITY_CBOR;            // Capabilities flags
++  // KeyNex: WINK is implemented (CTAPHID_WINK case above calls ctap_wink()),
++  // so advertise it — a cleared WINK bit with a working handler fails the
++  // CTAP2 test tool's capability-consistency check.
++  resp->capFlags = CAPABILITY_WINK | CAPABILITY_CBOR; // Capabilities flags
+   CTAPHID_SendResponseAuto(channel.cid, channel.cmd, (uint8_t *)resp, sizeof(CTAPHID_INIT_RESP));
+ }
+ 
+diff --git a/scripts/gen_ctap_get_info.py b/scripts/gen_ctap_get_info.py
+index 456abf3..2f24e4a 100755
+--- a/scripts/gen_ctap_get_info.py
++++ b/scripts/gen_ctap_get_info.py
+@@ -110,8 +110,8 @@ def encode_map_header(n):
+     return bytes([0xB8, n])
+ 
+ 
+-AAGUID = bytes([0x24, 0x4E, 0xB2, 0x9E, 0xE0, 0x90, 0x4E, 0x49,
+-                0x81, 0xFE, 0x1F, 0x20, 0xF8, 0xD3, 0xB8, 0xF4])
++AAGUID = bytes([0x00, 0x76, 0x63, 0x1B, 0xD4, 0xA0, 0x42, 0x7F,  # KeyNex AAGUID
++                0x57, 0x73, 0x0E, 0xC7, 0x1C, 0x9E, 0x02, 0x79])
+ 
+ 
+ def algorithm_entry(alg_id):
