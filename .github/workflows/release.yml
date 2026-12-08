@@ -104,14 +104,26 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: "KeyNex ${{ github.ref_name }}"
           body: |
-            ## KeyNex ${{ github.ref_name }}
+            ## KeyNex ${{ github.ref_name }} for the nRF52840 Dongle (PCA10059)
 
-            ### Flash instructions
-            1. Enter DFU: hold button while plugging in — LED turns purple
-            2. Flash: `nrfutil dfu usb-serial -pkg keynex-v${{ env.FW_VERSION_STR }}.zip -p /dev/tty.usbmodem*`
+            DIY FIDO2/WebAuthn security key: passkeys, U2F, PIV, OATH and OpenPGP.
 
-            ### Migration note
-            Credentials using the hmac-secret / PRF extension enrolled on firmware prior to v1.1.0 must be re-enrolled. The transport key derivation was corrected in this release (distinct SHA-256 sub-keys per sentinel). Credentials enrolled after flashing v1.1.0 are unaffected.
+            ### Flash (no build needed)
+            1. Install nRF Connect for Desktop and open the **Programmer** app.
+            2. Plug the dongle in and press the sideways **RESET** button (LED pulses red).
+            3. Select the dongle, **Add file** → `zephyr.hex`, then **Write**.
+            4. Replug: a slow green pulse means KeyNex is running.
+
+            Command line alternative: `nrfutil dfu usb-serial -pkg keynex-v${{ env.FW_VERSION_STR }}.zip -p <port>`
+
+            ### One-time setup
+            Registering a passkey needs an attestation identity. Run `python3 lib/provision_fido_attestation.py` from the repo (see README → Quick start).
+            If you use PIV, change the default PIN `123456`, PUK `12345678` and admin key.
+
+            ### Limits
+            Personal use and learning only. FIDO2/WebAuthn compatible, **not FIDO Certified**; the nRF52840 Dongle has no separate secure element. Always keep another way to sign in.
+
+            Build logs and the KeyNex V2 hardware series: https://www.patreon.com/AllaTran
           files: |
             keynex-v${{ env.FW_VERSION_STR }}.zip
             build/zephyr/zephyr.hex

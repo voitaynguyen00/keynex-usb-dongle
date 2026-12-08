@@ -94,6 +94,26 @@ KeyNex is a FIDO2/WebAuthn hardware security key built on the [Nordic nRF52840 U
 
 ---
 
+## Quick start (no build needed)
+
+You need a Nordic nRF52840 Dongle (PCA10059), a computer, and about 15 minutes.
+
+1. **Download** `zephyr.hex` from the [latest release](https://github.com/voitaynguyen00/keynex-usb-dongle/releases/latest).
+2. **Install** [nRF Connect for Desktop](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-Desktop) and open the **Programmer** app.
+3. **Enter the bootloader:** plug the dongle in and press its small sideways **RESET** button. The LED pulses red.
+4. **Flash:** select the dongle in Programmer, click **Add file** → `zephyr.hex`, then **Write**. Unplug and plug it back in: a slow green pulse means KeyNex is running.
+5. **Provision attestation (one time):** registering a passkey needs an attestation certificate. Clone this repo and run
+   ```bash
+   pip install pyusb cryptography      # plus `brew install libusb` on macOS
+   python3 lib/provision_fido_attestation.py
+   ```
+   It creates your own attestation identity under `keys/` on your computer. Keep it private and never commit it.
+6. **Set a FIDO2 PIN** (Chrome → Settings → Privacy and security → Security → Manage security keys; on Windows, Settings → Accounts → Sign-in options → Security key), then add the key as a passkey on GitHub, Google or Microsoft.
+
+If you use PIV, change the default PIN `123456`, PUK `12345678` and admin key first.
+
+---
+
 ## Build
 
 ### Prerequisites
@@ -187,7 +207,8 @@ KEY_NEX_DEV=1 ./build.sh debug            # build debug firmware only
 The PCA10059 ships with the Nordic USB bootloader:
 
 ```bash
-# Enter DFU: hold the button while plugging in — LED turns purple
+# Already running KeyNex: hold the button while plugging in — LED turns purple
+# Stock dongle (first flash): press the sideways RESET button — LED pulses red
 ./build.sh flash   # builds, packages, and flashes automatically
 ```
 
